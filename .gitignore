@@ -1,5 +1,6 @@
 # Secretos y configuración local
 .env
+.env.coolify
 .env.local
 .env.*.local
 
