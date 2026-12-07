@@ -1,6 +1,6 @@
 # Cruz del Norte — servicios SC-01 a SC-06
 
-Seis aplicaciones FastAPI independientes comparten una única base SQLite: `data/cruz_del_norte.db`.
+Seis aplicaciones FastAPI independientes comparten una base PostgreSQL alojada en Neon.
 
 | Servicio | Operaciones | Puerto |
 |---|---|---:|
@@ -27,18 +27,18 @@ python -m pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-Cambie `JWT_SECRET_KEY` y `POSTGRES_PASSWORD` en `.env` por secretos seguros. `RESERVATION_TTL_MINUTES` controla la duración de las reservas temporales (15 minutos por defecto). Para conectar el mismo SOA a Supabase copie `.env.supabase.example`, complete la contraseña de Database y ejecute `alembic upgrade head` o la migración `supabase_realtime_seat_locks` del proyecto.
+Cambie `JWT_SECRET_KEY` en `.env` por un secreto seguro. Use `neon init` para completar `DATABASE_URL`; `RESERVATION_TTL_MINUTES` controla la duración de las reservas temporales (15 minutos por defecto). `SUPABASE_URL` y `SUPABASE_PUBLISHABLE_KEY` se conservan para la integración realtime.
 
 ## Base de datos y migraciones
 
-Los seis servicios y AUTH leen el mismo PostgreSQL mediante `DATABASE_URL`; Supabase funciona como ese PostgreSQL gestionado, sin cambiar los límites de los microservicios. La tabla `seat_locks` y el trigger `sync_seat_lock` publican cambios en `supabase_realtime`; el frontend se suscribe por WebSocket y un job `pg_cron` ejecuta `expire_seat_locks()` cada minuto.
+Los seis servicios y AUTH leen el mismo PostgreSQL de Neon mediante la conexión pooled de `DATABASE_URL`. Alembic usa la conexión directa de `DATABASE_URL_UNPOOLED`. El WebSocket de SC-02 sigue publicando los cambios confirmados por la base de datos y las variables de Supabase continúan disponibles para los clientes realtime.
 
 ```powershell
 alembic upgrade head
 python scripts\seed_dev.py
 ```
 
-En Compose, PostgreSQL se inicia automáticamente y los servicios usan `DATABASE_URL`. Para una instancia externa, configure por ejemplo `DATABASE_URL=postgresql+psycopg://usuario:password@host:5432/cruz_del_norte` antes de ejecutar `alembic upgrade head`. La migración crea el esquema nuevo; los datos históricos de SQLite deben exportarse/importarse mediante un proceso ETL controlado.
+Compose usa `DATABASE_URL` desde `.env` y no inicia un PostgreSQL local. Ejecute `neon init` y después `alembic upgrade head`; la migración crea el esquema en Neon. Los datos históricos de SQLite o del contenedor PostgreSQL anterior deben exportarse/importarse mediante un proceso ETL controlado.
 
 `python scripts\init_db.py` también ejecuta `alembic upgrade head`. El sembrado es idempotente y agrega el viaje, la reserva y el vehículo originales, además de 40 asientos para el viaje 1021. También agrega el viaje demostrativo 1022, Chimbote–Lima del 15 de diciembre de 2026, con 40 asientos.
 

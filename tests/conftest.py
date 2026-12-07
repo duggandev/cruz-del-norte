@@ -10,6 +10,9 @@ import pytest
 TEST_ROOT = Path(__file__).resolve().parent / ".runtime"
 TEST_ROOT.mkdir(parents=True, exist_ok=True)
 os.environ["APP_ENV"] = "development"
+# Tests must never inherit the Neon URLs loaded from the repository .env.
+os.environ["DATABASE_URL"] = ""
+os.environ["DATABASE_URL_UNPOOLED"] = ""
 os.environ["DATABASE_PATH"] = str(TEST_ROOT / "test.db")
 os.environ["STORAGE_PASAJES_PATH"] = str(TEST_ROOT / "pasajes")
 os.environ["PUBLIC_PASAJES_URL"] = "http://testserver/documentos"

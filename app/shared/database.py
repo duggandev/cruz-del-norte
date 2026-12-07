@@ -8,6 +8,10 @@ from app.shared.config import settings
 
 if settings.database_url:
     DATABASE_URL = settings.database_url
+    # Neon provides a standard PostgreSQL URL. Select psycopg 3 explicitly;
+    # SQLAlchemy otherwise assumes the legacy psycopg2 driver.
+    if DATABASE_URL.startswith("postgresql://"):
+        DATABASE_URL = DATABASE_URL.replace("postgresql://", "postgresql+psycopg://", 1)
 else:
     settings.database_file.parent.mkdir(parents=True, exist_ok=True)
     DATABASE_URL = f"sqlite:///{settings.database_file.as_posix()}"
