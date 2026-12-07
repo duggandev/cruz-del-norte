@@ -114,24 +114,38 @@ def seed_trips_seats_and_vehicles() -> None:
         # IDs separados para que el sembrado sea idempotente aunque ya exista el lote académico.
         today = date.today()
         current_routes = [("Lima", "Ica"), ("Lima", "Chimbote"), ("Ica", "Lima"), ("Chimbote", "Lima")]
+        current_trip_end = 3000 + 42 * len(current_routes) - 1
+        current_trips = {
+            trip.id_viaje: trip
+            for trip in db.scalars(
+                select(Viaje).where(Viaje.id_viaje.between(3000, current_trip_end))
+            )
+        }
         for day_offset in range(42):
             for route_offset, (origin, destination) in enumerate(current_routes):
                 trip_id = 3000 + day_offset * len(current_routes) + route_offset
                 tipo_bus = "UN_PISO_48" if route_offset == 3 else "DOS_PISOS_48"
-                if db.get(Viaje, trip_id):
-                    viaje = db.get(Viaje, trip_id)
+                if trip_id in current_trips:
+                    viaje = current_trips[trip_id]
                     viaje.tipo_bus = tipo_bus
                     viaje.pisos = 1 if tipo_bus == "UN_PISO_48" else 2
                     viaje.capacidad = 48 if tipo_bus == "UN_PISO_48" else 60
                 else:
                     db.add(Viaje(id_viaje=trip_id, origen=origin, destino=destination, fecha=today + timedelta(days=day_offset), hora_salida=DEPARTURES[route_offset], tarifa_centavos=6500 + route_offset * 500, estado="PROGRAMADO", tipo_bus=tipo_bus, pisos=1 if tipo_bus == "UN_PISO_48" else 2, capacidad=48 if tipo_bus == "UN_PISO_48" else 60))
         db.flush()
+        current_seats = set(
+            db.execute(
+                select(AsientoViaje.id_viaje, AsientoViaje.id_asiento).where(
+                    AsientoViaje.id_viaje.between(3000, current_trip_end)
+                )
+            ).all()
+        )
         for day_offset in range(42):
             for route_offset in range(len(current_routes)):
                 trip_id = 3000 + day_offset * len(current_routes) + route_offset
                 total_seats = 48 if route_offset == 3 else 60
                 for seat in range(1, total_seats + 1):
-                    if not db.get(AsientoViaje, (trip_id, seat)):
+                    if (trip_id, seat) not in current_seats:
                         db.add(AsientoViaje(id_viaje=trip_id, id_asiento=seat, estado="DISPONIBLE"))
 
 

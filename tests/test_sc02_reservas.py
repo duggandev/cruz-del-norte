@@ -53,3 +53,26 @@ def test_no_libera_reserva_pagada(reservas_client, auth_headers):
         db.add(Pago(id_transaccion="paid_release", id_reserva=reservation_id, importe_centavos=6500, medio_pago="EFECTIVO", estado="APROBADO"))
     response = reservas_client.post(f"/api/v1/reservas/{reservation_id}/liberacion", headers=auth_headers)
     assert response.status_code == 409
+
+
+def test_listado_admin_admite_paginacion(reservas_client, auth_headers):
+    assert reservar(reservas_client, auth_headers, asiento=18).status_code == 201
+    assert reservar(reservas_client, auth_headers, asiento=19).status_code == 201
+
+    response = reservas_client.get(
+        "/api/v1/admin/reservas?limit=1&offset=1",
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 200
+    assert len(response.json()) == 1
+    assert set(response.json()[0]) == {
+        "idReserva", "idViaje", "idAsiento", "numeroAsiento", "piso",
+        "estado", "dni", "vencimiento",
+    }
+
+    invalid_limit = reservas_client.get(
+        "/api/v1/admin/reservas?limit=501",
+        headers=auth_headers,
+    )
+    assert invalid_limit.status_code == 400

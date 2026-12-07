@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, WebSocket, WebSocketDisconnect
 import jwt
 from sqlalchemy.orm import Session
 
@@ -21,10 +21,45 @@ router = APIRouter(prefix="/api/v1", tags=["Reservas"])
 errors = {code: {"model": ErrorResponse} for code in (400, 401, 403, 404, 409, 422, 429, 500, 501, 503)}
 
 @router.get("/admin/reservas", operation_id="listarReservasAdministracion")
-def listar_reservas_admin(db: Annotated[Session, Depends(get_db)], _principal: Annotated[Principal, Depends(require_roles("ADMIN", "VENTAS"))], estado: str | None = None):
-    query = select(Reserva).order_by(Reserva.created_at.desc())
-    if estado: query = query.where(Reserva.estado == estado)
-    return [{"idReserva": r.id_reserva, "idViaje": r.id_viaje, "idAsiento": r.id_asiento, "numeroAsiento": seat_layout(r.id_asiento, db.get(Viaje, r.id_viaje).tipo_bus)["numero"], "piso": seat_layout(r.id_asiento, db.get(Viaje, r.id_viaje).tipo_bus)["piso"], "estado": r.estado, "dni": r.pasajero_dni, "vencimiento": r.vencimiento} for r in db.scalars(query).all()]
+def listar_reservas_admin(
+    db: Annotated[Session, Depends(get_db)],
+    _principal: Annotated[Principal, Depends(require_roles("ADMIN", "VENTAS"))],
+    estado: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
+    query = (
+        select(
+            Reserva.id_reserva,
+            Reserva.id_viaje,
+            Reserva.id_asiento,
+            Reserva.estado,
+            Reserva.pasajero_dni,
+            Reserva.vencimiento,
+            Viaje.tipo_bus,
+        )
+        .join(Viaje, Viaje.id_viaje == Reserva.id_viaje)
+        .order_by(Reserva.created_at.desc())
+        .offset(offset)
+    )
+    if estado:
+        query = query.where(Reserva.estado == estado)
+    query = query.limit(limit)
+
+    result = []
+    for row in db.execute(query):
+        layout = seat_layout(row.id_asiento, row.tipo_bus)
+        result.append({
+            "idReserva": row.id_reserva,
+            "idViaje": row.id_viaje,
+            "idAsiento": row.id_asiento,
+            "numeroAsiento": layout["numero"],
+            "piso": layout["piso"],
+            "estado": row.estado,
+            "dni": row.pasajero_dni,
+            "vencimiento": row.vencimiento,
+        })
+    return result
 
 @router.get("/admin/reservas/{id_reserva}", operation_id="consultarReservaAdministracion", responses=errors)
 def consultar_reserva_admin(id_reserva: int, db: Annotated[Session, Depends(get_db)], _principal: Annotated[Principal, Depends(require_roles("ADMIN", "VENTAS"))]):
